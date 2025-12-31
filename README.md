@@ -3,6 +3,23 @@
 
 ---
 
+## Why this exists (RFC context)
+
+OpenAI-style LLM APIs appear compatible but diverge in critical ways:
+ignored fields, inconsistent streaming framing, unstable error shapes,
+and undocumented behaviors.
+
+These divergences break agents, automated pipelines, and generic tooling.
+
+LLM Strict API (LSA) proposes a minimal, deterministic HTTP+JSON contract
+so that any two compliant implementations behave identically at the
+network boundary.
+
+This repository hosts the v0.1 RFC.
+Critical technical feedback is explicitly encouraged.
+
+---
+
 ## Status
 **Draft – Request for Comments (v0.1)**
 
