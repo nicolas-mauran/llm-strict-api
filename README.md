@@ -18,6 +18,9 @@ network boundary.
 This repository hosts the v0.1 RFC.
 Critical technical feedback is explicitly encouraged.
 
+This RFC intentionally prioritizes determinism over convenience.
+Counter-examples and objections are explicitly welcome.
+
 ---
 
 ## Status
@@ -25,6 +28,9 @@ Critical technical feedback is explicitly encouraged.
 
 This repository contains a draft specification published for public technical
 review. Stability is not guaranteed prior to v1.0.
+
+Note: This README reflects the current RFC discussion context.
+Normative behavior is defined exclusively by the versioned specification documents.
 
 ---
 
