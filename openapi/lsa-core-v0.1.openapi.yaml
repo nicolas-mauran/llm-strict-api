@@ -1,0 +1,633 @@
+openapi: 3.1.0
+info:
+  title: LLM Strict API (LSA) — Core
+  version: v0.1
+  description: |
+    NON-NORMATIVE.
+
+    This OpenAPI document is provided for tooling and documentation convenience only.
+    Normative behavior is defined exclusively by:
+    - spec/LSA-Core-v0.1.md
+    - spec/Non-Goals.md
+
+servers:
+  - url: http://localhost:8000
+
+paths:
+  /v1/chat/completions:
+    post:
+      summary: Create a chat completion
+      description: |
+        Implements LSA Core v0.1 `POST /v1/chat/completions`.
+        See spec/LSA-Core-v0.1.md section 6.1 for normative requirements.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChatCompletionsRequest"
+      responses:
+        "200":
+          description: |
+            Chat completion response.
+            If `stream=true`, response uses `text/event-stream` (SSE) per the specification.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatCompletionResponse"
+            text/event-stream:
+              schema:
+                type: string
+                description: |
+                  SSE stream. Each event is a single `data:` line followed by a blank line.
+                  The `data:` payload is either a JSON chunk object or the literal string `[DONE]`.
+                  If the payload is valid JSON but conforms to neither the chunk schema nor the error schema,
+                  clients treat the stream as failed.
+                  Chunk `extensions` MAY appear on any chunk and MAY vary between chunks.
+                  Chunk schema: `ChatCompletionChunk`.
+                  Example error event:
+                  `data: {"error":{"type":"invalid_request_error","message":"Invalid request.","param":"/messages/0/role","code":null}}`
+        "400":
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Unknown model
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "415":
+          description: Unsupported Media Type
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /v1/completions:
+    post:
+      summary: Create a completion
+      description: |
+        Implements LSA Core v0.1 `POST /v1/completions`.
+        See spec/LSA-Core-v0.1.md section 6.2 for normative requirements.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CompletionsRequest"
+      responses:
+        "200":
+          description: |
+            Completion response.
+            If `stream=true`, response uses `text/event-stream` (SSE) per the specification.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CompletionResponse"
+            text/event-stream:
+              schema:
+                type: string
+                description: |
+                  SSE stream. Each event is a single `data:` line followed by a blank line.
+                  The `data:` payload is either a JSON chunk object or the literal string `[DONE]`.
+                  If the payload is valid JSON but conforms to neither the chunk schema nor the error schema,
+                  clients treat the stream as failed.
+                  Chunk `extensions` MAY appear on any chunk and MAY vary between chunks.
+                  Chunk schema: `CompletionChunk`.
+                  Example error event:
+                  `data: {"error":{"type":"invalid_request_error","message":"Invalid request.","param":"/prompt","code":null}}`
+        "400":
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Unknown model
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "415":
+          description: Unsupported Media Type
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /v1/models:
+    get:
+      summary: List models
+      description: |
+        Implements LSA Core v0.1 `GET /v1/models`.
+        See spec/LSA-Core-v0.1.md section 6.3 for normative requirements.
+      responses:
+        "200":
+          description: Models list
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ModelsResponse"
+        "415":
+          description: Unsupported Media Type
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /v1/capabilities:
+    get:
+      summary: Get capabilities
+      description: |
+        Implements LSA Core v0.1 `GET /v1/capabilities`.
+        See spec/LSA-Core-v0.1.md section 6.4 for normative requirements.
+      responses:
+        "200":
+          description: Capabilities response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CapabilitiesResponse"
+        "415":
+          description: Unsupported Media Type
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+components:
+  schemas:
+    ChatCompletionsRequest:
+      type: object
+      additionalProperties: false
+      required: [model, messages]
+      properties:
+        model:
+          type: string
+          minLength: 1
+          description: |
+            Identifies the model that generated the output.
+            It MAY differ from request.model due to routing or aliases.
+            If disclosure is restricted, response.model MAY be opaque, but it MUST deterministically map
+            to the same operational model across requests and MUST NOT be reused for different operational models.
+            If /v1/models is supported, this value SHOULD appear in that list unless access control or
+            implementation policy restricts model listing.
+        messages:
+          type: array
+          minItems: 1
+          items:
+            $ref: "#/components/schemas/ChatMessage"
+        stream:
+          type: boolean
+          default: false
+        temperature:
+          type: number
+        top_p:
+          type: number
+        max_tokens:
+          type: integer
+          minimum: 0
+        stop:
+          oneOf:
+            - type: string
+            - type: array
+              items:
+                type: string
+        n:
+          type: integer
+          minimum: 1
+
+    ChatMessage:
+      type: object
+      additionalProperties: false
+      required: [role, content]
+      properties:
+        role:
+          type: string
+          enum: [system, user, assistant]
+        content:
+          type: string
+        name:
+          type: string
+          minLength: 1
+          description: |
+            Optional. In LSA Core v0.1, servers MUST NOT change behavior based on this field.
+
+    ChatCompletionResponse:
+      type: object
+      additionalProperties: false
+      required: [id, object, created, model, choices]
+      properties:
+        id:
+          type: string
+          minLength: 1
+        object:
+          type: string
+          const: chat.completion
+        created:
+          type: integer
+          minimum: 0
+        model:
+          type: string
+          minLength: 1
+        choices:
+          type: array
+          minItems: 1
+          items:
+            $ref: "#/components/schemas/ChatChoice"
+        usage:
+          $ref: "#/components/schemas/Usage"
+        extensions:
+          $ref: "#/components/schemas/Extensions"
+
+    ChatChoice:
+      type: object
+      additionalProperties: false
+      required: [index, message, finish_reason]
+      properties:
+        index:
+          type: integer
+          minimum: 0
+        message:
+          $ref: "#/components/schemas/AssistantMessage"
+        finish_reason:
+          type: string
+          minLength: 1
+          description: |
+            Non-empty string. Implementations MUST support at least "stop" and "length".
+            If max_tokens is reached, finish_reason is "length" even if a stop sequence is detected at that position.
+            "stop" applies only when termination occurs before reaching max_tokens.
+
+    ChatCompletionChunk:
+      type: object
+      additionalProperties: false
+      required: [id, object, model, choices]
+      properties:
+        id:
+          type: string
+          minLength: 1
+        object:
+          type: string
+          const: chat.completion.chunk
+        model:
+          type: string
+          minLength: 1
+          description: |
+            Identifies the model that generated the output.
+            It MAY differ from request.model due to routing or aliases.
+            If disclosure is restricted, response.model MAY be opaque, but it MUST deterministically map
+            to the same operational model across requests and MUST NOT be reused for different operational models.
+            If /v1/models is supported, this value SHOULD appear in that list unless access control or
+            implementation policy restricts model listing.
+        choices:
+          type: array
+          minItems: 1
+          items:
+            $ref: "#/components/schemas/ChatCompletionChunkChoice"
+        extensions:
+          $ref: "#/components/schemas/Extensions"
+      examples:
+        delta_update:
+          summary: Delta update
+          value:
+            id: "chatcmpl-abc123"
+            object: "chat.completion.chunk"
+            model: "example-model"
+            choices:
+              - index: 0
+                delta:
+                  role: "assistant"
+                  content: "Hel"
+                finish_reason: null
+        final_update:
+          summary: Final update
+          value:
+            id: "chatcmpl-abc123"
+            object: "chat.completion.chunk"
+            model: "example-model"
+            choices:
+              - index: 0
+                delta: {}
+                finish_reason: "stop"
+
+    ChatCompletionChunkChoice:
+      type: object
+      additionalProperties: false
+      required: [index, delta, finish_reason]
+      properties:
+        index:
+          type: integer
+          minimum: 0
+        delta:
+          $ref: "#/components/schemas/ChatCompletionChunkDelta"
+        finish_reason:
+          oneOf:
+            - type: "null"
+            - type: string
+              minLength: 1
+          description: |
+            Null for delta updates. Non-empty string for final updates.
+            Implementations MUST support at least "stop" and "length".
+
+    ChatCompletionChunkDelta:
+      type: object
+      additionalProperties: false
+      properties:
+        role:
+          type: string
+          enum: [assistant]
+        content:
+          type: string
+
+    AssistantMessage:
+      type: object
+      additionalProperties: false
+      required: [role, content]
+      properties:
+        role:
+          type: string
+          const: assistant
+        content:
+          type: string
+
+    CompletionsRequest:
+      type: object
+      additionalProperties: false
+      required: [model, prompt]
+      properties:
+        model:
+          type: string
+          minLength: 1
+          description: |
+            Identifies the model that generated the output.
+            It MAY differ from request.model due to routing or aliases.
+            If disclosure is restricted, response.model MAY be opaque, but it MUST deterministically map
+            to the same operational model across requests and MUST NOT be reused for different operational models.
+            If /v1/models is supported, this value SHOULD appear in that list unless access control or
+            implementation policy restricts model listing.
+        prompt:
+          type: string
+        stream:
+          type: boolean
+          default: false
+        temperature:
+          type: number
+        top_p:
+          type: number
+        max_tokens:
+          type: integer
+          minimum: 0
+        stop:
+          oneOf:
+            - type: string
+            - type: array
+              items:
+                type: string
+        n:
+          type: integer
+          minimum: 1
+
+    CompletionResponse:
+      type: object
+      additionalProperties: false
+      required: [id, object, created, model, choices]
+      properties:
+        id:
+          type: string
+          minLength: 1
+        object:
+          type: string
+          const: text_completion
+        created:
+          type: integer
+          minimum: 0
+        model:
+          type: string
+          minLength: 1
+        choices:
+          type: array
+          minItems: 1
+          items:
+            $ref: "#/components/schemas/CompletionChoice"
+        usage:
+          $ref: "#/components/schemas/Usage"
+        extensions:
+          $ref: "#/components/schemas/Extensions"
+
+    CompletionChoice:
+      type: object
+      additionalProperties: false
+      required: [index, text, finish_reason]
+      properties:
+        index:
+          type: integer
+          minimum: 0
+        text:
+          type: string
+        finish_reason:
+          type: string
+          minLength: 1
+          description: |
+            Non-empty string. Implementations MUST support at least "stop" and "length".
+            If max_tokens is reached, finish_reason is "length" even if a stop sequence is detected at that position.
+            "stop" applies only when termination occurs before reaching max_tokens.
+
+    CompletionChunk:
+      type: object
+      additionalProperties: false
+      required: [id, object, model, choices]
+      properties:
+        id:
+          type: string
+          minLength: 1
+        object:
+          type: string
+          const: text_completion.chunk
+        model:
+          type: string
+          minLength: 1
+          description: |
+            Identifies the model that generated the output.
+            It MAY differ from request.model due to routing or aliases.
+            If disclosure is restricted, response.model MAY be opaque, but it MUST deterministically map
+            to the same operational model across requests and MUST NOT be reused for different operational models.
+            If /v1/models is supported, this value SHOULD appear in that list unless access control or
+            implementation policy restricts model listing.
+        choices:
+          type: array
+          minItems: 1
+          items:
+            $ref: "#/components/schemas/CompletionChunkChoice"
+        extensions:
+          $ref: "#/components/schemas/Extensions"
+      examples:
+        delta_update:
+          summary: Delta update
+          value:
+            id: "cmpl-abc123"
+            object: "text_completion.chunk"
+            model: "example-model"
+            choices:
+              - index: 0
+                text: "Hel"
+                finish_reason: null
+        final_update:
+          summary: Final update
+          value:
+            id: "cmpl-abc123"
+            object: "text_completion.chunk"
+            model: "example-model"
+            choices:
+              - index: 0
+                text: ""
+                finish_reason: "stop"
+
+    CompletionChunkChoice:
+      type: object
+      additionalProperties: false
+      required: [index, text, finish_reason]
+      properties:
+        index:
+          type: integer
+          minimum: 0
+        text:
+          type: string
+        finish_reason:
+          oneOf:
+            - type: "null"
+            - type: string
+              minLength: 1
+          description: |
+            Null for delta updates. Non-empty string for final updates.
+            Implementations MUST support at least "stop" and "length".
+
+    ModelsResponse:
+      type: object
+      additionalProperties: false
+      required: [object, data]
+      properties:
+        object:
+          type: string
+          const: list
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/Model"
+
+    Model:
+      type: object
+      additionalProperties: false
+      required: [id, object]
+      properties:
+        id:
+          type: string
+          minLength: 1
+        object:
+          type: string
+          const: model
+        created:
+          type: integer
+          minimum: 0
+        owned_by:
+          type: string
+        extensions:
+          $ref: "#/components/schemas/Extensions"
+
+    CapabilitiesResponse:
+      type: object
+      additionalProperties: false
+      required: [object, lsa, endpoints]
+      properties:
+        object:
+          type: string
+          const: capabilities
+        lsa:
+          type: object
+          additionalProperties: false
+          required: [core]
+          properties:
+            core:
+              type: string
+              const: v0.1
+            modules:
+              type: array
+              items:
+                type: string
+        endpoints:
+          type: object
+          additionalProperties: false
+          required: [chat_completions, completions, models, capabilities]
+          properties:
+            chat_completions:
+              type: boolean
+              const: true
+            completions:
+              type: boolean
+              const: true
+            models:
+              type: boolean
+              const: true
+            capabilities:
+              type: boolean
+              const: true
+        extensions:
+          $ref: "#/components/schemas/Extensions"
+
+    Usage:
+      type: object
+      additionalProperties: false
+      required: [prompt_tokens, completion_tokens, total_tokens]
+      properties:
+        prompt_tokens:
+          type: integer
+          minimum: 0
+        completion_tokens:
+          type: integer
+          minimum: 0
+        total_tokens:
+          type: integer
+          minimum: 0
+
+    Extensions:
+      type: object
+      description: |
+        Non-normative representation of LSA Core `extensions`.
+        See spec/LSA-Core-v0.1.md section 5.6 for key constraints and semantics.
+      additionalProperties: {}
+
+    ErrorResponse:
+      type: object
+      additionalProperties: false
+      required: [error]
+      properties:
+        error:
+          $ref: "#/components/schemas/ErrorObject"
+      example:
+        error:
+          type: "invalid_request_error"
+          message: "Invalid request."
+          param: "/messages/0/role"
+          code: null
+
+    ErrorObject:
+      type: object
+      additionalProperties: false
+      required: [type, message, param, code]
+      properties:
+        type:
+          type: string
+          enum: [invalid_request_error, not_found_error, service_unavailable, server_error]
+        message:
+          type: string
+          minLength: 1
+        param:
+          oneOf:
+            - type: string
+            - type: "null"
+        code:
+          oneOf:
+            - type: string
+            - type: "null"
